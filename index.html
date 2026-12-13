@@ -129,7 +129,6 @@ button.good{background:linear-gradient(135deg,#19c37d,#7cff6b);color:#062}button
 </div>
 <div id="floaters"></div><div id="toasts"></div>
 
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -151,7 +150,7 @@ function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.to
 function status(txt,ok){['lobStatus','gStatus','homeStat'].forEach(i=>$(i).textContent=txt);['lobDot','gDot'].forEach(i=>$(i).classList.toggle('ok',!!ok))}
 function homeErr(m){$('homeErr').textContent=m}
 function genCode(){const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<5;i++)s+=c[Math.random()*c.length|0];return s}
-const link=()=>location.href.split('#')[0].split('?')[0]+'?room='+encodeURIComponent(code);
+const link=()=>(location.origin&&location.origin!=='null'?location.origin+location.pathname:location.href.split(/[?#]/)[0])+'?room='+encodeURIComponent(code);
 async function copyLink(){try{await navigator.clipboard.writeText(link());toast('Invite link copied!')}catch(e){prompt('Copy this invite link:',link())}}
 const getP=id=>S&&S.players.find(p=>p.id===id);
 const colorOf=id=>COLORS[Math.max(0,S.players.findIndex(p=>p.id===id))%COLORS.length];
@@ -167,69 +166,103 @@ async function toggleMic(){ac();
   if(!dest){toast('Voice chat is not supported in this browser');return}
   if(!micStream){try{micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});ac().createMediaStreamSource(micStream).connect(dest);watch('me',micStream);micBlocked=false}
     catch(e){micStream=null;micBlocked=true;updMic();toast('Microphone access denied — allow it in browser settings to talk. Text chat still works.');return}}
-  micStream.getAudioTracks().forEach(t=>t.enabled=true);micOn=true;updMic()}
+  micStream.getAudioTracks().forEach(t=>t.enabled=true);micOn=true;updMic();startVoice()}
 function watch(id,stream){try{const a=ac(),src=a.createMediaStreamSource(stream),n=a.createAnalyser();n.fftSize=512;src.connect(n);an[id]={n,d:new Uint8Array(n.fftSize)}}catch(e){}}
 function hook(c){
   c.on('stream',rs=>{calls[c.peer]=c;let a=document.getElementById('a-'+c.peer);if(!a){a=document.createElement('audio');a.id='a-'+c.peer;a.autoplay=true;a.playsInline=true;document.body.appendChild(a)}a.srcObject=rs;a.play().catch(()=>{});if(!an[c.peer])watch(c.peer,rs)});
   c.on('close',()=>{delete calls[c.peer];delete an[c.peer];const a=document.getElementById('a-'+c.peer);if(a)a.remove()});
   c.on('error',()=>{})}
-function callPeers(){if(!S||!peer||!local)return;const mi=S.players.findIndex(p=>p.id===me);S.players.forEach((p,i)=>{if(i<mi&&!calls[p.id]){calls[p.id]=1;try{hook(peer.call(p.id,local))}catch(e){delete calls[p.id]}}})}
-setInterval(()=>{const sp={};for(const id in an){const x=an[id];x.n.getByteTimeDomainData(x.d);let m=0;for(const v of x.d)m=Math.max(m,Math.abs(v-128));if(m>14&&!(id==='me'&&!micOn))sp[id==='me'?me:id]=1}
+function callPeers(){if(!peer||!peer.open||!local)return;for(const pid in voiceMap){const id=voiceMap[pid];if(pid===me||calls[id]||!getP(pid))continue;if(me<pid){calls[id]=1;try{hook(peer.call(id,local))}catch(e){delete calls[id]}}}}
+setInterval(()=>{const sp={};for(const id in an){const x=an[id];x.n.getByteTimeDomainData(x.d);let m=0;for(const v of x.d)m=Math.max(m,Math.abs(v-128));if(m>14&&!(id==='me'&&!micOn))sp[id==='me'?me:(vpid[id]||id)]=1}
   document.querySelectorAll('.av').forEach(e=>e.classList.toggle('speak',!!sp[e.dataset.id]))},150);
 $('micBtn').onclick=$('micBtn2').onclick=toggleMic;
 
-/* ---------- networking ---------- */
-const PREFIX='tod-game-';
-const ICE=[
-  {urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun2.l.google.com:19302']},
-  {urls:'stun:global.stun.twilio.com:3478'},{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:openrelay.metered.ca:80'},
-  {urls:'turn:openrelay.metered.ca:80',username:'openrelayproject',credential:'openrelayproject'},
+/* ---------- networking: Firebase Realtime Database (HTTPS polling) ---------- */
+const DB='https://truth-dare-d6325-default-rtdb.firebaseio.com';
+const ICE=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:global.stun.twilio.com:3478'},
   {urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'},
   {urls:'turn:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'},
   {urls:'turns:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'}];
-let peerTO=null;
+var vpid={},voiceMap={},vLoading=false;
+let netOn=false,pollT=null,hbT=null,joinT=null,failN=0,lastJS='',joined=false,lastSpin=0,seenChat=null,seenReact=null,saving=Promise.resolve(),hostSeen={},hostHb={v:null,at:0},doneIn={},mySent={},prevNames={},lastHello=0;
+const netMsg=e=>e&&(e.status===401||e.status===403)?'Database access denied. In Firebase Console → Realtime Database → Rules, allow read/write on "rooms".':'Network problem reaching the game server. Check your connection and try again.';
+async function fb(method,path,body){
+  const r=await fetch(DB+'/rooms/'+code+path+'.json',{method,cache:'no-store',body:body===undefined?undefined:JSON.stringify(body)});
+  if(!r.ok){const e=new Error('http '+r.status);e.status=r.status;throw e}
+  return r.json()}
+async function fbw(method,path,body){
+  for(let i=0;i<4;i++){try{return await fb(method,path,body)}catch(e){if(e.status===401||e.status===403||i===3)throw e;await new Promise(r=>setTimeout(r,500*(i+1)))}}}
+function save(){const snap=JSON.parse(JSON.stringify(S));saving=saving.then(()=>fbw('PUT','/state',snap)).catch(()=>{})}
+/* optional voice: PeerJS is only downloaded + started when someone taps Mic On */
+function loadPeerJS(){return new Promise((res,rej)=>{if(window.Peer)return res();const s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';s.onload=res;s.onerror=()=>rej(new Error('load'));document.head.appendChild(s)})}
+async function startVoice(){
+  if(peer||vLoading||!me||!joined)return;vLoading=true;
+  try{await loadPeerJS();const pp=new Peer(undefined,{debug:0,config:{iceServers:ICE}});peer=pp;
+    pp.on('open',id=>{fbw('PATCH','/voice',{[me]:id}).catch(()=>{})});
+    pp.on('call',c=>{c.answer(local);hook(c)});pp.on('error',()=>{})}
+  catch(e){peer=null;toast('Voice is unavailable right now — the game keeps working')}
+  vLoading=false}
 async function boot(host){
   myName=$('name').value.trim().slice(0,14);if(!myName){homeErr('Please enter your name');return}
   if(!host){code=$('codeIn').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length<4){homeErr('Enter a room code');return}$('codeIn').value=code}
   homeErr('');ac();$('bCreate').disabled=$('bJoin').disabled=true;
   if(!local)initLocal();
-  if(host)code=genCode();isHost=host;startPeer()}
-function startPeer(){
-  status('Connecting to Peer server...');me=null;clearTimeout(peerTO);
-  try{peer=new Peer(isHost?PREFIX+code:undefined,{debug:1,config:{iceServers:ICE,iceCandidatePoolSize:4}})}catch(e){return fail('Could not start networking.')}
-  peerTO=setTimeout(()=>{if(!me)fail('Could not reach the Peer server. Check your internet connection and try again.')},12000);
-  peer.on('open',id=>{clearTimeout(peerTO);me=id;
-    if(isHost){S={phase:'lobby',players:[{id:me,name:myName,score:0}],turn:0,rot:0};enterRoom();status('Connected',true);applyState(S)}
-    else joinRoom(1)});
-  peer.on('connection',c=>{if(!isHost)return;conns[c.peer]=c;c.on('data',m=>handle(c.peer,m));c.on('close',()=>drop(c.peer));c.on('error',()=>drop(c.peer))});
-  peer.on('call',c=>{c.answer(local);hook(c)});
-  peer.on('disconnected',()=>{status('Reconnecting…');try{peer.reconnect()}catch(e){}});
-  peer.on('error',e=>{
-    if(e.type==='unavailable-id'&&isHost){peer.destroy();code=genCode();return startPeer()}
-    if(e.type==='peer-unavailable')return fail('Room not found. Check the code and try again.');
-    if(e.type==='network'||e.type==='server-error'||e.type==='socket-error')return status('Network problem…');
-    if(e.type==='browser-incompatible')return fail('This browser does not support WebRTC.');
-    toast('Connection issue: '+e.type)})}
-function joinRoom(n){
-  status(n>1?`Joining room… (retry ${n-1}/2)`:'Joining room...');
-  const c=peer.connect(PREFIX+code,{reliable:true});hostConn=c;
-  const to=setTimeout(()=>{if(S)return;try{c.close()}catch(e){}
-    if(n<3)joinRoom(n+1);else fail('Room not found or host unreachable. Check the code, make sure the host is still online, and try again.')},12000);
-  c.on('open',()=>{clearTimeout(to);c.send({t:'hello',name:myName});status('Connected — loading room…',true)});
-  c.on('data',onHost);
-  c.on('close',()=>{clearTimeout(to);if(!leaving&&S){toast('Host left the room');setTimeout(()=>location.reload(),1500)}});
-  c.on('error',()=>{})}
-function fail(m){clearTimeout(peerTO);homeErr(m);status('Disconnected');$('homeStat').textContent='';try{peer&&peer.destroy()}catch(e){}S=null;me=null;show('home');$('bCreate').disabled=$('bJoin').disabled=false}
+  me='p'+Math.random().toString(36).slice(2,9);isHost=host;joined=false;lastJS='';seenChat=seenReact=null;
+  try{if(host)await createRoom();else await joinRoom()}catch(e){fail(netMsg(e))}}
+async function createRoom(){
+  status('Connecting to game server...');
+  let ok=false;for(let i=0;i<6&&!ok;i++){code=genCode();ok=!(await fb('GET',''))}
+  if(!ok)throw new Error('code');
+  S={phase:'lobby',players:[{id:me,name:myName,score:0}],turn:0,rot:0,host:me};
+  await fbw('PUT','',{state:S,seen:{[me]:Date.now()},created:Date.now()});
+  joined=true;enterRoom();applyState(S);startNet()}
+async function joinRoom(){
+  status('Connecting to game server...');
+  const d=await fb('GET','');
+  if(!d||!d.state){fail('Room not found. Check the code and try again.');return}
+  status('Joining room...');
+  await fbw('POST','/inbox',{from:me,m:{t:'hello',name:myName}});
+  startNet();const t0=Date.now();clearInterval(joinT);
+  joinT=setInterval(()=>{if(joined){clearInterval(joinT);return}const el=Date.now()-t0;
+    if(el>12000)fail('Connected to the server, but the host did not respond. Make sure the host still has the game open, then try again.');
+    else if(el>5000)status('Joining room… waiting for host')},500)}
+function fail(m){netOn=false;clearTimeout(pollT);clearInterval(hbT);clearInterval(joinT);homeErr(m);status('Disconnected');$('homeStat').textContent='';S=null;joined=false;show('home');$('bCreate').disabled=$('bJoin').disabled=false}
 function enterRoom(){$('lobCode').textContent=$('gCode').textContent=$('gCode2').textContent=code;history.replaceState(null,'','?room='+code);show('lobby')}
-function onHost(m){
-  if(m.t==='state'){const first=!S;S=m.s;if(first)enterRoom();applyState(S)}
-  else if(m.t==='spin'){if(!S)return;doSpin(m)}
-  else if(m.t==='react')floatEmoji(m.e,m.from)
-  else if(m.t==='chat')addChat(m)
-  else if(m.t==='chatlog'&&Array.isArray(m.log))m.log.forEach(x=>addChat(x,true))}
-function bcast(m){Object.values(conns).forEach(c=>c.open&&c.send(m))}
-function send(m){if(isHost)handle(me,m);else if(hostConn&&hostConn.open)hostConn.send(m)}
-function push(){bcast({t:'state',s:S});applyState(S)}
+function startNet(){netOn=true;const beat=()=>fb('PATCH','/seen',{[me]:Date.now()}).catch(()=>{});beat();clearInterval(hbT);hbT=setInterval(beat,4000);
+  clearTimeout(pollT);(async function loop(){if(!netOn)return;await poll();pollT=setTimeout(loop,800)})()}
+async function poll(){try{const d=await fb('GET','');if(failN>=3)status('Connected',true);failN=0;onRoom(d)}catch(e){if(e.status===401||e.status===403)return fail(netMsg(e));if(++failN>=3)status('Reconnecting…')}}
+function onRoom(d){
+  if(!d){if(joined){netOn=false;toast('The room was closed');setTimeout(()=>location.href=location.href.split('#')[0].split('?')[0],1500)}return}
+  const ch=d.chat||{},f1=!seenChat;seenChat=seenChat||{};
+  Object.keys(ch).sort().forEach(k=>{if(seenChat[k])return;seenChat[k]=1;const m=ch[k];if(m&&m.text&&!(m.cid&&mySent[m.cid]))addChat(m,f1)});
+  const rc=d.react||{},f2=!seenReact;seenReact=seenReact||{};
+  Object.keys(rc).sort().forEach(k=>{if(seenReact[k])return;seenReact[k]=1;const m=rc[k];if(!f2&&m&&m.e&&m.from!==me&&Date.now()-m.ts<10000)floatEmoji(m.e,m.from)});
+  voiceMap=d.voice||{};for(const k in voiceMap)vpid[voiceMap[k]]=k;callPeers();
+  if(isHost)hostTick(d);else clientState(d)}
+function prune(path,o,keep){const k=Object.keys(o||{}).sort();if(k.length>keep+10){const del={};k.slice(0,k.length-keep).forEach(x=>del[x]=null);fbw('PATCH',path,del).catch(()=>{})}}
+function hostTick(d){
+  status('Connected',true);
+  const inb=d.inbox||{},keys=Object.keys(inb).sort();
+  if(keys.length){const del={};keys.forEach(k=>{del[k]=null;const x=inb[k];if(x&&x.m&&!doneIn[k]){doneIn[k]=1;try{handle(x.from,x.m)}catch(e){}}});fbw('PATCH','/inbox',del).catch(()=>{})}
+  const now=Date.now(),seen=d.seen||{};
+  S.players.slice().forEach(p=>{if(p.id===me)return;const v=seen[p.id],h=hostSeen[p.id]||(hostSeen[p.id]={v:null,at:now});if(v!==h.v){h.v=v;h.at=now}if(now-h.at>60000)drop(p.id)});
+  prune('/chat',d.chat,50);prune('/react',d.react,20)}
+function clientState(d){
+  const st=d.state;if(!st)return;
+  const js=JSON.stringify(st),hv=(d.seen||{})[st.host];if(hv!==hostHb.v)hostHb={v:hv,at:Date.now()};
+  const stale=Date.now()-hostHb.at>20000;status(stale?'Host seems offline…':'Connected',!stale);
+  if(!Array.isArray(st.players))st.players=Object.values(st.players||{});
+  if(!st.players.some(p=>p.id===me)){if(joined&&Date.now()-lastHello>5000){lastHello=Date.now();fbw('POST','/inbox',{from:me,m:{t:'hello',name:myName}}).catch(()=>{})}return}
+  if(js===lastJS)return;lastJS=js;
+  if(!joined){joined=true;clearInterval(joinT);enterRoom()}
+  if(st.phase==='spinning'&&st.spinKey&&st.spinKey!==lastSpin){lastSpin=st.spinKey;doSpin({s:st,rot:st.rot,dur:st.spinDur||3500})}
+  else{S=st;applyState(S)}}
+function send(m){
+  if(m.t==='chat'){const cid=Math.random().toString(36).slice(2),x={from:me,name:myName,text:String(m.text).slice(0,200),ts:Date.now(),cid};mySent[cid]=1;addChat(x);fbw('POST','/chat',x).catch(()=>toast('Message failed to send'))}
+  else if(m.t==='react'){const x={from:me,e:String(m.e).slice(0,4),ts:Date.now()};floatEmoji(x.e,me);fbw('POST','/react',x).catch(()=>{})}
+  else if(isHost)handle(me,m);
+  else fbw('POST','/inbox',{from:me,m}).catch(()=>toast('Action failed — check your connection'))}
+function push(){applyState(S);save()}
 
 /* ---------- host logic ---------- */
 function drop(id){delete conns[id];if(!S)return;const i=S.players.findIndex(p=>p.id===id);if(i<0)return;
@@ -241,33 +274,32 @@ function drop(id){delete conns[id];if(!S)return;const i=S.players.findIndex(p=>p
   push()}
 function handle(from,m){
   if(!isHost||!S)return;const P=getP(from);
-  if(m.t==='hello'){if(S.players.length>=16){conns[from]&&conns[from].close();return}
-    if(!P)S.players.push({id:from,name:String(m.name||'Player').slice(0,14),score:0});push();if(conns[from]&&conns[from].open)conns[from].send({t:'chatlog',log:chatHist});return}
+  if(m.t==='hello'){if(S.players.length>=16)return;if(!P)S.players.push({id:from,name:String(m.name||'Player').slice(0,14),score:0});push();return}
   if(!P)return;
-  if(m.t==='chat'){const t=String(m.text||'').trim().slice(0,200);if(!t)return;const msg={t:'chat',from,name:P.name,text:t,ts:Date.now()};chatHist.push(msg);if(chatHist.length>60)chatHist.shift();bcast(msg);addChat(msg);return}
+  if(m.t==='leave'){drop(from);return}
   if(m.t==='start'&&from===me&&S.players.length>=2&&S.phase==='lobby'){S.phase='spin';S.turn=0;push()}
   else if(m.t==='spin'&&S.phase==='spin'&&S.players[S.turn].id===from){
     const n=S.players.length,ti=Math.random()*n|0,th=ti*360/n+(Math.random()-.5)*(360/n)*.5;
     const cur=S.rot,rot=cur+360*(5+(Math.random()*2|0))+((th-cur)%360+360)%360,dur=3000+Math.random()*1000|0;
     S.rot=rot;S.target=S.players[ti].id;S.phase='spinning';S.prompt=S.choice=S.asker=S.reply=null;S.voice=false;
-    const msg={t:'spin',s:S,rot,dur};bcast(msg);doSpin(msg);
-    setTimeout(()=>{if(S.phase==='spinning'){S.phase='choose';push()}},dur+250)}
+    S.spinKey=Date.now();S.spinDur=dur;doSpin({s:S,rot,dur});save();
+    setTimeout(()=>{if(S.phase==='spinning'){S.phase='choose';push()}},dur+1300)}
   else if(m.t==='choose'&&S.phase==='choose'&&from===S.target&&(m.c==='truth'||m.c==='dare')){S.choice=m.c;S.phase='prompt';push()}
   else if(m.t==='prompt'&&S.phase==='prompt'&&from!==S.target){const t=String(m.text||'').trim().slice(0,200);if(!t)return;S.prompt=t;S.asker=from;S.reply=null;S.voice=false;S.phase='answer';push()}
   else if(m.t==='reply'&&S.phase==='answer'&&from===S.target){const t=String(m.text||'').trim().slice(0,300);if(!t&&!m.voice)return;S.reply=t;S.voice=!t;S.phase='result';push()}
   else if(m.t==='result'&&(S.phase==='result'||(S.phase==='answer'&&!m.ok))&&(from===me||from===S.asker)){
     const T=getP(S.target);if(T)T.score+=m.ok?1:-1;toast(T?T.name+(m.ok?' completed it! +1':' forfeited. -1'):'');
     S.turn=(S.turn+1)%S.players.length;S.phase='spin';S.target=S.prompt=S.choice=S.asker=S.reply=null;S.voice=false;push()}
-  else if(m.t==='react'){const msg={t:'react',e:String(m.e).slice(0,4),from};bcast(msg);floatEmoji(msg.e,from)}}
+}
 
 /* ---------- rendering ---------- */
-function doSpin(m){S=m.s;render(true);const b=$('bottle');
+function doSpin(m){S=m.s;prevPhase='spinning';render(true);const b=$('bottle');
   b.style.transition=`transform ${m.dur}ms cubic-bezier(.12,.62,.1,1)`;b.getBoundingClientRect();b.style.transform=`rotate(${m.rot}deg)`;
   tickT.forEach(clearTimeout);tickT=[];for(let k=0;k<30;k++)tickT.push(setTimeout(tick,m.dur*Math.pow(k/30,1.8)))}
 function applyState(s){
   const ids=s.players.map(p=>p.id);
   if(prevIds.length){s.players.forEach(p=>{if(!prevIds.includes(p.id)&&p.id!==me)toast(p.name+' joined 🎉')})}
-  prevIds=ids;
+  if(prevIds.length&&!isHost)prevIds.forEach(id=>{if(!ids.includes(id))toast((prevNames[id]||'A player')+' left')});prevIds=ids;prevNames=Object.fromEntries(s.players.map(p=>[p.id,p.name]));
   if(prevPhase==='spinning'&&s.phase==='choose')chime();
   if(prevPhase!==s.phase&&(s.phase==='answer'||s.phase==='result'))chime();
   prevPhase=s.phase;render();callPeers()}
@@ -368,7 +400,7 @@ updMic();
 $('bCreate').onclick=()=>boot(true);$('bJoin').onclick=()=>boot(false);
 $('bCopy').onclick=$('bCopy2').onclick=copyLink;
 $('bStart').onclick=()=>{ac();send({t:'start'})};
-$('bLeave').onclick=()=>{leaving=true;location.href=location.href.split('#')[0].split('?')[0]};
+$('bLeave').onclick=async()=>{leaving=true;netOn=false;try{if(joined){if(isHost)await fb('DELETE','');else await fb('POST','/inbox',{from:me,m:{t:'leave'}})}}catch(e){}location.href=location.href.split('#')[0].split('?')[0]};
 $('scoreBtn').onclick=()=>$('scoreMobile').classList.add('on');$('sbClose').onclick=()=>$('scoreMobile').classList.remove('on');
 const h=(new URLSearchParams(location.search).get('room')||location.hash.replace('#','')).trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
 if(h){$('codeIn').value=h.slice(0,6);$('homeStat').textContent='Invite detected — enter your name and press Join Room (or Enter).'}
