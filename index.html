@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Truth or Dare Online</title>
+<style>
+:root{--bg:#0b0618;--glass:rgba(255,255,255,.07);--line:rgba(255,255,255,.16);--pink:#ff2d95;--cyan:#22e4ff;--lime:#7cff6b;--yel:#ffd23f;--txt:#f4f0ff;--vh:100dvh}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:radial-gradient(circle at 20% 10%,#3a0b5e 0,transparent 45%),radial-gradient(circle at 85% 90%,#0b3a5e 0,transparent 45%),var(--bg);color:var(--txt);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+#app{height:var(--vh);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);position:relative}
+.screen{display:none;height:100%}.screen.on{display:flex}
+.card{background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:20px;padding:18px}
+h1{font-size:clamp(28px,7vw,44px);text-align:center;background:linear-gradient(90deg,var(--pink),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:1px}
+input,textarea{width:100%;background:rgba(0,0,0,.35);border:1px solid var(--line);color:var(--txt);border-radius:14px;padding:14px;font:inherit;font-size:16px;outline:none}
+input:focus,textarea:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(34,228,255,.2)}
+button{font:inherit;font-weight:700;color:#fff;border:0;border-radius:14px;padding:14px 18px;min-height:48px;cursor:pointer;background:linear-gradient(135deg,var(--pink),#9b2dff);box-shadow:0 0 18px rgba(255,45,149,.4);transition:transform .1s,opacity .2s}
+button:active{transform:scale(.96)}button:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
+button.alt{background:linear-gradient(135deg,#0ab7d6,#2d6bff);box-shadow:0 0 18px rgba(34,228,255,.35)}
+button.ghost{background:var(--glass);border:1px solid var(--line);box-shadow:none}
+button.good{background:linear-gradient(135deg,#19c37d,#7cff6b);color:#062}button.bad{background:linear-gradient(135deg,#ff3d4d,#ff8a3d)}
+.stack{display:flex;flex-direction:column;gap:12px}.row{display:flex;gap:10px}.row>*{flex:1}
+#home,#lobby{align-items:center;justify-content:center;padding:16px;overflow-y:auto}
+.box{width:min(440px,100%);margin:auto}
+.muted{opacity:.7;font-size:14px}.err{color:#ff7a8a;min-height:20px;font-size:14px;text-align:center}
+.code{font-size:clamp(34px,10vw,52px);font-weight:900;letter-spacing:8px;text-align:center;color:var(--yel);text-shadow:0 0 20px rgba(255,210,63,.6)}
+.plist{display:flex;flex-direction:column;gap:8px;max-height:36dvh;overflow:auto}
+.pl{display:flex;align-items:center;gap:10px;padding:10px 12px;background:rgba(0,0,0,.25);border-radius:12px}
+.dot{width:10px;height:10px;border-radius:50%;background:#f5a524;display:inline-block}.dot.ok{background:var(--lime);box-shadow:0 0 8px var(--lime)}
+/* game */
+#game{flex-direction:column}
+.top{display:flex;align-items:center;gap:8px;padding:8px 10px}
+.top .chip{background:var(--glass);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;white-space:nowrap}
+.top .sp{flex:1}.top button{min-height:40px;padding:8px 12px;font-size:14px}
+.wrap{flex:1;min-height:0;display:flex;gap:14px;padding:0 12px 8px;justify-content:center}
+.board{flex:1;max-width:760px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:8px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.side{display:none;width:290px;flex-direction:column;gap:12px;overflow:auto}
+#banner{text-align:center;font-weight:800;font-size:clamp(16px,4.2vw,24px);min-height:30px;text-shadow:0 0 14px var(--pink)}
+.table{--s:clamp(230px,min(92vw,calc(var(--vh) - 390px)),600px);--av:clamp(38px,calc(var(--s)*var(--k,.2)),84px);width:var(--s);height:var(--s);flex:none;position:relative;border-radius:50%;background:radial-gradient(circle,rgba(155,45,255,.22),rgba(0,0,0,.15) 70%);border:2px solid var(--line);box-shadow:0 0 40px rgba(155,45,255,.25) inset}
+#bottle{position:absolute;left:50%;top:50%;width:calc(var(--s)*.1);height:calc(var(--s)*.3);margin:calc(var(--s)*-.15) 0 0 calc(var(--s)*-.05);filter:drop-shadow(0 0 8px var(--lime))}
+.av{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;width:calc(var(--av)*1.7)}
+.face{width:var(--av);height:var(--av);border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:calc(var(--av)*.45);color:#fff;border:3px solid rgba(255,255,255,.25);position:relative;transition:box-shadow .2s,border-color .2s}
+.av .nm{font-size:clamp(9px,calc(var(--av)*.26),13px);margin-top:3px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:rgba(0,0,0,.5);padding:1px 6px;border-radius:8px}
+.av.me .nm{color:var(--yel)}
+.av.turn .face{border-color:var(--yel);box-shadow:0 0 16px var(--yel)}
+.av.tgt .face{border-color:var(--pink);box-shadow:0 0 24px var(--pink);animation:pulse 1s infinite}
+.av.speak .face{border-color:var(--lime)!important;box-shadow:0 0 0 4px rgba(124,255,107,.5),0 0 22px var(--lime)}
+.sc{position:absolute;right:-6px;top:-6px;background:#000;border:1px solid var(--line);border-radius:10px;font-size:11px;padding:0 5px}
+@keyframes pulse{50%{transform:scale(1.1)}}
+.panel{width:min(560px,100%);flex:none;text-align:center;padding:14px}
+.panel .big{font-size:clamp(18px,5vw,26px);font-weight:900;margin:6px 0}
+.panel button.xl{width:100%;font-size:20px;min-height:58px}
+.pr{font-size:clamp(20px,5.5vw,30px);font-weight:900;color:var(--yel);animation:pop .5s;text-shadow:0 0 20px rgba(255,210,63,.6);margin:8px 0}
+.tag{display:inline-block;padding:3px 12px;border-radius:999px;font-weight:800;font-size:13px}
+.tag.truth{background:var(--cyan);color:#012}.tag.dare{background:var(--pink)}
+@keyframes pop{0%{transform:scale(.3);opacity:0}70%{transform:scale(1.1)}100%{transform:scale(1);opacity:1}}
+.ans{margin:12px 0 4px;padding:12px 14px;border-radius:16px;border:2px solid var(--lime);background:rgba(124,255,107,.1);box-shadow:0 0 24px rgba(124,255,107,.35);animation:pop .5s;word-break:break-word}
+.react{display:flex;justify-content:center;gap:8px;padding:6px 10px 10px}
+.react button{font-size:26px;padding:6px 14px;min-height:48px;background:var(--glass);border:1px solid var(--line);box-shadow:none}
+#floaters{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:50}
+.fl{position:absolute;bottom:70px;font-size:40px;animation:fly 3s ease-out forwards}
+.fl small{display:block;font-size:11px;text-align:center;opacity:.8}
+@keyframes fly{to{transform:translateY(-70vh) rotate(var(--r));opacity:0}}
+#toasts{position:fixed;top:calc(env(safe-area-inset-top) + 8px);left:50%;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+.toast{background:rgba(20,10,40,.92);border:1px solid var(--line);padding:8px 16px;border-radius:999px;font-size:14px;animation:pop .3s}
+.sb{display:flex;justify-content:space-between;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.25);margin-top:6px}
+#scoreMobile{position:fixed;inset:0;z-index:40;background:rgba(5,0,15,.85);display:none;align-items:center;justify-content:center;padding:20px}
+#scoreMobile.on{display:flex}#scoreMobile .card{width:min(360px,100%)}
+@media(min-width:900px){.side{display:flex}#scoreBtn{display:none}.table{--s:clamp(300px,min(calc(100vw - 420px),calc(var(--vh) - 330px)),640px)}}
+</style>
+</head>
+<body>
+<div id="app">
+ <section id="home" class="screen on"><div class="box stack">
+  <h1>🍾 TRUTH or DARE</h1><p class="muted" style="text-align:center">Online party game with live voice chat</p>
+  <div class="card stack">
+   <input id="name" maxlength="14" placeholder="Your name" autocomplete="nickname">
+   <button id="bCreate">✨ Create Room</button>
+   <div class="muted" style="text-align:center">— or join a friend —</div>
+   <input id="codeIn" maxlength="6" placeholder="ROOM CODE" style="text-transform:uppercase;letter-spacing:4px;text-align:center" autocapitalize="characters">
+   <button id="bJoin" class="alt">🚪 Join Room</button>
+   <div id="homeErr" class="err"></div>
+  </div></div></section>
+
+ <section id="lobby" class="screen"><div class="box stack">
+  <div class="card stack"><div class="muted" style="text-align:center">ROOM CODE</div><div class="code" id="lobCode"></div>
+   <button id="bCopy" class="alt">🔗 Copy Invite Link</button></div>
+  <div class="card stack"><div><span class="dot" id="lobDot"></span> <span id="lobStatus">Connecting…</span> · <b id="lobCount">0</b> players</div>
+   <div class="plist" id="lobList"></div>
+   <button id="bStart">▶ Start Game</button><div id="lobWait" class="muted" style="text-align:center"></div></div>
+  <button id="bLeave" class="ghost">← Leave</button></div></section>
+
+ <section id="game" class="screen">
+  <div class="top"><span class="chip">🏠 <b id="gCode"></b></span><span class="chip"><span class="dot" id="gDot"></span> <span id="gStatus">Connecting</span></span><span class="sp"></span>
+   <button id="scoreBtn" class="ghost">🏆</button><button id="micBtn" class="alt">🎤 Mute</button></div>
+  <div class="wrap">
+   <div class="board">
+    <div id="banner"></div>
+    <div class="table" id="table"><svg id="bottle" viewBox="0 0 40 120"><defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#1fbf5a"/><stop offset=".5" stop-color="#9bff8a"/><stop offset="1" stop-color="#16994a"/></linearGradient></defs><path d="M16 2h8v8h-2l1 28c9 6 14 14 14 24v46a8 8 0 0 1-8 8H11a8 8 0 0 1-8-8V62c0-10 5-18 14-24l1-28h-2z" fill="url(#gg)" stroke="#eaffea" stroke-width="1.5"/><rect x="8" y="70" width="24" height="26" rx="4" fill="#0b0618" opacity=".5"/></svg></div>
+    <div class="card panel" id="panel"></div>
+   </div>
+   <aside class="side"><div class="card"><b>🏆 Scoreboard</b><div id="sbSide"></div></div><div class="card muted">Room <b id="gCode2" style="color:var(--yel)"></b><br><span id="gCnt"></span> players<br><br><button class="ghost" id="bCopy2" style="width:100%">🔗 Copy Invite Link</button></div></aside>
+  </div>
+  <div class="react" id="react"></div>
+ </section>
+ <div id="scoreMobile"><div class="card"><b>🏆 Scoreboard</b><div id="sbMob"></div><br><button class="ghost" style="width:100%" id="sbClose">Close</button></div></div>
+</div>
+<div id="floaters"></div><div id="toasts"></div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TRUTHS=["What's the most embarrassing thing you've done in public?","Who in this room would you swap lives with for a day?","What's your biggest irrational fear?","What's the last lie you told?","What's the weirdest dream you remember?","Which text do you regret sending?","What's your guilty-pleasure song?","What's the silliest thing you've cried over?","Who was your first crush?","What's a secret talent nobody knows about?","What's the worst gift you've ever given?","What's your most embarrassing nickname?"];
+const DARES=["Do your best impression of someone in this room.","Sing the chorus of any song out loud.","Speak in a robot voice for the next 3 minutes.","Do 10 jumping jacks right now.","Talk in an accent until your next turn.","Show the last photo in your camera roll.","Dance with no music for 30 seconds.","Make up a rap about the player on your left.","Let the group pick a new nickname for you.","Act like a chicken until the next spin.","Tell a joke — if nobody laughs, do another.","Hold a plank for 20 seconds."];
+const COLORS=["#ff2d95","#22b8ff","#9b2dff","#19c37d","#ff8a3d","#e6c200","#ff4d4d","#00c9a7","#7a5cff","#ff6fb5","#3dd5f3","#a3e635"];
+let peer,me,isHost=false,code='',myName='',S=null,conns={},hostConn=null,calls={},local=null,micOk=false,micOn=true,actx,an={},prevIds=[],lastKey='',prevPhase='',myRot=0,tickT=[],leaving=false;
+
+/* ---------- audio ---------- */
+const ac=()=>{if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();return actx};
+function tone(f,d,type='sine',v=.15,delay=0){try{const a=ac(),o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.value=f;const t=a.currentTime+delay;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(a.destination);o.start(t);o.stop(t+d)}catch(e){}}
+const tick=()=>tone(900+Math.random()*200,.05,'square',.06);
+const chime=()=>[660,880,1320].forEach((f,i)=>tone(f,.4,'sine',.18,i*.12));
+const pop=()=>{tone(500,.08,'triangle',.2);tone(800,.1,'triangle',.15,.05)};
+
+/* ---------- helpers ---------- */
+function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;$('toasts').appendChild(t);setTimeout(()=>t.remove(),3000)}
+function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id))}
+function status(txt,ok){['lobStatus','gStatus'].forEach(i=>$(i).textContent=txt);['lobDot','gDot'].forEach(i=>$(i).classList.toggle('ok',!!ok))}
+function homeErr(m){$('homeErr').textContent=m}
+function genCode(){const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<5;i++)s+=c[Math.random()*c.length|0];return s}
+const link=()=>location.href.split('#')[0].split('?')[0]+'#'+code;
+async function copyLink(){try{await navigator.clipboard.writeText(link());toast('Invite link copied!')}catch(e){prompt('Copy this invite link:',link())}}
+const getP=id=>S&&S.players.find(p=>p.id===id);
+const colorOf=id=>COLORS[Math.max(0,S.players.findIndex(p=>p.id===id))%COLORS.length];
+function setVH(){const v=window.visualViewport;document.documentElement.style.setProperty('--vh',(v?v.height:innerHeight)+'px')}
+if(window.visualViewport){visualViewport.addEventListener('resize',setVH);visualViewport.addEventListener('scroll',()=>window.scrollTo(0,0))}setVH();addEventListener('resize',setVH);
+
+/* ---------- voice ---------- */
+async function initMic(){
+  try{local=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});micOk=true}
+  catch(e){micOk=false;try{local=ac().createMediaStreamDestination().stream}catch(e2){local=new MediaStream()}toast('Mic unavailable — you can still play & listen')}
+  if(micOk)watch('me',local);updMic()}
+function updMic(){const b=$('micBtn');if(!micOk){b.textContent='🚫 No mic';return}b.textContent=micOn?'🎤 Mute':'🔇 Unmute';b.className=micOn?'alt':'bad'}
+function watch(id,stream){try{const a=ac(),src=a.createMediaStreamSource(stream),n=a.createAnalyser();n.fftSize=512;src.connect(n);an[id]={n,d:new Uint8Array(n.fftSize)}}catch(e){}}
+function hook(c){
+  c.on('stream',rs=>{calls[c.peer]=c;let a=document.getElementById('a-'+c.peer);if(!a){a=document.createElement('audio');a.id='a-'+c.peer;a.autoplay=true;a.playsInline=true;document.body.appendChild(a)}a.srcObject=rs;a.play().catch(()=>{});if(!an[c.peer])watch(c.peer,rs)});
+  c.on('close',()=>{delete calls[c.peer];delete an[c.peer];const a=document.getElementById('a-'+c.peer);if(a)a.remove()});
+  c.on('error',()=>{})}
+function callPeers(){if(!S||!peer||!local)return;const mi=S.players.findIndex(p=>p.id===me);S.players.forEach((p,i)=>{if(i<mi&&!calls[p.id]){calls[p.id]=1;try{hook(peer.call(p.id,local))}catch(e){delete calls[p.id]}}})}
+setInterval(()=>{const sp={};for(const id in an){const x=an[id];x.n.getByteTimeDomainData(x.d);let m=0;for(const v of x.d)m=Math.max(m,Math.abs(v-128));if(m>14&&!(id==='me'&&!micOn))sp[id==='me'?me:id]=1}
+  document.querySelectorAll('.av').forEach(e=>e.classList.toggle('speak',!!sp[e.dataset.id]))},150);
+$('micBtn').onclick=()=>{ac();if(!micOk){toast('Microphone permission was denied. Enable it in your browser settings and reload.');return}micOn=!micOn;local.getAudioTracks().forEach(t=>t.enabled=micOn);updMic()};
+
+/* ---------- networking ---------- */
+async function boot(host){
+  myName=$('name').value.trim().slice(0,14);if(!myName){homeErr('Please enter your name');return}
+  if(!host){code=$('codeIn').value.trim().toUpperCase();if(code.length<4){homeErr('Enter a room code');return}}
+  homeErr('');ac();$('bCreate').disabled=$('bJoin').disabled=true;
+  if(!local)await initMic();
+  if(host)code=genCode();isHost=host;startPeer()}
+function startPeer(){
+  status('Connecting…');
+  try{peer=new Peer(isHost?'tod-'+code:undefined,{debug:0})}catch(e){return fail('Could not start networking.')}
+  peer.on('open',id=>{me=id;
+    if(isHost){S={phase:'lobby',players:[{id:me,name:myName,score:0}],turn:0,rot:0};enterRoom();status('Connected',true);applyState(S)}
+    else{status('Joining room…');hostConn=peer.connect('tod-'+code,{reliable:true});
+      const to=setTimeout(()=>{if(!S)fail('Room not found or host unreachable.')},10000);
+      hostConn.on('open',()=>{clearTimeout(to);hostConn.send({t:'hello',name:myName});status('Connected',true)});
+      hostConn.on('data',onHost);
+      hostConn.on('close',()=>{if(!leaving){toast('Host left the room');setTimeout(()=>location.reload(),1500)}})}});
+  peer.on('connection',c=>{if(!isHost)return;conns[c.peer]=c;c.on('data',m=>handle(c.peer,m));c.on('close',()=>drop(c.peer));c.on('error',()=>drop(c.peer))});
+  peer.on('call',c=>{c.answer(local);hook(c)});
+  peer.on('disconnected',()=>{status('Reconnecting…');try{peer.reconnect()}catch(e){}});
+  peer.on('error',e=>{
+    if(e.type==='unavailable-id'&&isHost){peer.destroy();code=genCode();return startPeer()}
+    if(e.type==='peer-unavailable')return fail('Room not found. Check the code and try again.');
+    if(e.type==='network'||e.type==='server-error'||e.type==='socket-error')return status('Network problem…');
+    if(e.type==='browser-incompatible')return fail('This browser does not support WebRTC.');
+    toast('Connection issue: '+e.type)})}
+function fail(m){homeErr(m);status('Disconnected');try{peer&&peer.destroy()}catch(e){}S=null;show('home');$('bCreate').disabled=$('bJoin').disabled=false}
+function enterRoom(){$('lobCode').textContent=$('gCode').textContent=$('gCode2').textContent=code;history.replaceState(null,'','#'+code);show('lobby')}
+function onHost(m){
+  if(m.t==='state'){const first=!S;S=m.s;if(first)enterRoom();applyState(S)}
+  else if(m.t==='spin'){if(!S)return;doSpin(m)}
+  else if(m.t==='react')floatEmoji(m.e,m.from)}
+function bcast(m){Object.values(conns).forEach(c=>c.open&&c.send(m))}
+function send(m){if(isHost)handle(me,m);else if(hostConn&&hostConn.open)hostConn.send(m)}
+function push(){bcast({t:'state',s:S});applyState(S)}
+
+/* ---------- host logic ---------- */
+function drop(id){delete conns[id];if(!S)return;const i=S.players.findIndex(p=>p.id===id);if(i<0)return;
+  const wasTurn=i===S.turn,pn=S.players[i].name;S.players.splice(i,1);toast(pn+' left');
+  if(i<S.turn)S.turn--;
+  if(S.phase!=='lobby'){
+    if(S.players.length<2){S.phase='lobby';toast('Not enough players — back to lobby')}
+    else{S.turn%=S.players.length;if(wasTurn||id===S.target||!getP(S.target))S.phase='spin'}}
+  push()}
+function handle(from,m){
+  if(!isHost||!S)return;const P=getP(from);
+  if(m.t==='hello'){if(S.players.length>=16){conns[from]&&conns[from].close();return}
+    if(!P)S.players.push({id:from,name:String(m.name||'Player').slice(0,14),score:0});push();return}
+  if(!P)return;
+  if(m.t==='start'&&from===me&&S.players.length>=2&&S.phase==='lobby'){S.phase='spin';S.turn=0;push()}
+  else if(m.t==='spin'&&S.phase==='spin'&&S.players[S.turn].id===from){
+    const n=S.players.length,ti=Math.random()*n|0,th=ti*360/n+(Math.random()-.5)*(360/n)*.5;
+    const cur=S.rot,rot=cur+360*(5+(Math.random()*2|0))+((th-cur)%360+360)%360,dur=3000+Math.random()*1000|0;
+    S.rot=rot;S.target=S.players[ti].id;S.phase='spinning';S.prompt=S.choice=S.asker=S.reply=null;S.voice=false;
+    const msg={t:'spin',s:S,rot,dur};bcast(msg);doSpin(msg);
+    setTimeout(()=>{if(S.phase==='spinning'){S.phase='choose';push()}},dur+250)}
+  else if(m.t==='choose'&&S.phase==='choose'&&from===S.target&&(m.c==='truth'||m.c==='dare')){S.choice=m.c;S.phase='prompt';push()}
+  else if(m.t==='prompt'&&S.phase==='prompt'&&from!==S.target){const t=String(m.text||'').trim().slice(0,200);if(!t)return;S.prompt=t;S.asker=from;S.reply=null;S.voice=false;S.phase='answer';push()}
+  else if(m.t==='reply'&&S.phase==='answer'&&from===S.target){const t=String(m.text||'').trim().slice(0,300);if(!t&&!m.voice)return;S.reply=t;S.voice=!t;S.phase='result';push()}
+  else if(m.t==='result'&&(S.phase==='result'||(S.phase==='answer'&&!m.ok))&&(from===me||from===S.asker)){
+    const T=getP(S.target);if(T)T.score+=m.ok?1:-1;toast(T?T.name+(m.ok?' completed it! +1':' forfeited. -1'):'');
+    S.turn=(S.turn+1)%S.players.length;S.phase='spin';S.target=S.prompt=S.choice=S.asker=S.reply=null;S.voice=false;push()}
+  else if(m.t==='react'){const msg={t:'react',e:String(m.e).slice(0,4),from};bcast(msg);floatEmoji(msg.e,from)}}
+
+/* ---------- rendering ---------- */
+function doSpin(m){S=m.s;render(true);const b=$('bottle');
+  b.style.transition=`transform ${m.dur}ms cubic-bezier(.12,.62,.1,1)`;b.getBoundingClientRect();b.style.transform=`rotate(${m.rot}deg)`;
+  tickT.forEach(clearTimeout);tickT=[];for(let k=0;k<30;k++)tickT.push(setTimeout(tick,m.dur*Math.pow(k/30,1.8)))}
+function applyState(s){
+  const ids=s.players.map(p=>p.id);
+  if(prevIds.length){s.players.forEach(p=>{if(!prevIds.includes(p.id)&&p.id!==me)toast(p.name+' joined 🎉')})}
+  prevIds=ids;
+  if(prevPhase==='spinning'&&s.phase==='choose')chime();
+  if(prevPhase!==s.phase&&(s.phase==='answer'||s.phase==='result'))chime();
+  prevPhase=s.phase;render();callPeers()}
+function render(skipBottle){
+  const s=S;if(!s)return;
+  if(s.phase==='lobby'){show('lobby');renderLobby();return}
+  if(!document.getElementById('game').classList.contains('on'))show('game');
+  const n=s.players.length;$('gCnt').textContent=n;
+  const T=$('table');T.style.setProperty('--k',n<=6?.2:n<=9?.17:.145);
+  T.querySelectorAll('.av').forEach(e=>e.remove());
+  const turnId=s.players[s.turn]&&s.players[s.turn].id;
+  s.players.forEach((p,i)=>{const a=i*2*Math.PI/n,d=document.createElement('div');
+    d.className='av'+(p.id===me?' me':'')+(p.id===turnId&&s.phase==='spin'?' turn':'')+(p.id===s.target&&s.phase!=='spin'?' tgt':'');d.dataset.id=p.id;
+    d.style.left=(50+41*Math.sin(a))+'%';d.style.top=(50-41*Math.cos(a))+'%';
+    d.innerHTML=`<div class="face" style="background:${COLORS[i%12]}">${esc(p.name.charAt(0).toUpperCase())}<span class="sc">${p.score}</span></div><div class="nm">${esc(p.name)}</div>`;T.appendChild(d)});
+  if(!skipBottle&&s.phase!=='spinning'){const b=$('bottle');b.style.transition='none';b.style.transform=`rotate(${s.rot||0}deg)`}
+  const sb=[...s.players].sort((a,b)=>b.score-a.score).map(p=>`<div class="sb"><span>${esc(p.name)}${p.id===me?' (you)':''}</span><b>${p.score}</b></div>`).join('');
+  $('sbSide').innerHTML=$('sbMob').innerHTML=sb;
+  const tn=(getP(s.target)||{}).name||'',sn=(getP(turnId)||{}).name||'',amT=s.target===me,mySpin=turnId===me;
+  let ban='';
+  if(s.phase==='spin')ban=mySpin?'🍾 Your turn to spin!':`🍾 ${esc(sn)}'s turn to spin!`;
+  else if(s.phase==='spinning')ban='Spinning…';
+  else if(s.phase==='choose')ban=amT?'🎯 It landed on YOU!':`🎯 ${esc(tn)} was chosen!`;
+  else if(s.phase==='prompt')ban=`${esc(tn)} picked ${s.choice.toUpperCase()}`;
+  else ban=`${esc(tn)}'s ${s.choice.toUpperCase()}`;
+  $('banner').innerHTML=ban;
+  const key=[s.phase,s.turn,s.target,s.choice,s.prompt,s.reply,s.voice,me===turnId].join('|');
+  if(key!==lastKey){lastKey=key;panel(s,amT,mySpin,tn,sn)}}
+function panel(s,amT,mySpin,tn,sn){
+  const p=$('panel');let h='';
+  if(s.phase==='spin')h=mySpin?'<button class="xl" data-a="spin">🍾 SPIN BOTTLE</button>':`<div class="big">Waiting for ${esc(sn)} to spin…</div><div class="muted">Next up: the bottle picks anyone!</div>`;
+  else if(s.phase==='spinning')h='<div class="big">🌀 Round and round…</div>';
+  else if(s.phase==='choose')h=amT?'<div class="big">Choose your fate!</div><div class="row"><button class="alt xl" data-a="truth">🧠 TRUTH</button><button class="xl" data-a="dare">🔥 DARE</button></div>':`<div class="big">Waiting for ${esc(tn)} to choose…</div>`;
+  else if(s.phase==='prompt'){
+    h=amT?`<div class="big">The group is writing your ${s.choice}…</div><div class="muted">Hold tight 😈</div>`:
+    `<div class="tag ${s.choice}">${s.choice.toUpperCase()} for ${esc(tn)}</div><textarea id="pin" rows="2" maxlength="200" placeholder="Type a ${s.choice}… first one sent wins!" style="margin:10px 0"></textarea><div class="row"><button class="ghost" data-a="rand">🎲 Random Suggestion</button><button class="good" data-a="send">Send ➤</button></div>`}
+  else{const can=isHost||s.asker===me,as=(getP(s.asker)||{}).name||'Someone';
+    const pc=`<span class="tag ${s.choice}">${s.choice.toUpperCase()}</span><div class="pr">${esc(s.prompt)}</div><div class="muted">asked by ${esc(as)} → ${esc(tn)}</div>`;
+    if(s.phase==='answer'){
+      h=pc+(amT?`<textarea id="rin" rows="2" maxlength="300" placeholder="Type your ${s.choice==='truth'?'answer':'reply'}…" style="margin:10px 0"></textarea><div class="row"><button class="good" data-a="reply">Send Reply ➤</button><button class="alt" data-a="voice">Done / Answered via Voice 🎤</button></div>`
+        :`<div class="big" style="font-size:clamp(16px,4.5vw,22px)">⏳ Waiting for ${esc(tn)} to answer…</div>`)
+        +(can&&!amT?'<button class="ghost" data-a="no" style="margin-top:8px;width:100%">⏭ Force Skip (-1 pt)</button>':'')}
+    else h=pc+`<div class="ans"><div class="muted">💬 ${esc(tn)}'s reply</div><div class="pr" style="color:#eaffea;text-shadow:0 0 14px var(--lime)">${s.voice?'🎤 Answered via voice':esc(s.reply)}</div></div>`+
+      (can?'<div class="row" style="margin-top:12px"><button class="good" data-a="ok">✅ Completed (+1 pt)</button><button class="bad" data-a="no">⏭ Forfeit / Skip (-1 pt)</button></div>':'<div class="muted" style="margin-top:10px">Waiting for the host or asker to judge…</div>')}
+  p.innerHTML=h}
+$('panel').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;ac();const a=b.dataset.a;
+  if(a==='spin'){b.disabled=true;send({t:'spin'})}
+  else if(a==='truth'||a==='dare')send({t:'choose',c:a});
+  else if(a==='rand'){const l=S.choice==='truth'?TRUTHS:DARES;$('pin').value=l[Math.random()*l.length|0]}
+  else if(a==='send'){const v=$('pin').value.trim();if(!v){toast('Write something first!');return}send({t:'prompt',text:v})}
+  else if(a==='reply'){const v=$('rin').value.trim();if(!v){toast('Type a reply or tap the voice button');return}send({t:'reply',text:v})}
+  else if(a==='voice')send({t:'reply',voice:true});
+  else if(a==='ok')send({t:'result',ok:true});else if(a==='no')send({t:'result',ok:false})});
+$('panel').addEventListener('focusin',e=>{if(e.target.id==='pin'||e.target.id==='rin')setTimeout(()=>e.target.scrollIntoView({block:'center',behavior:'smooth'}),300)});
+function renderLobby(){
+  $('lobCount').textContent=S.players.length;
+  $('lobList').innerHTML=S.players.map((p,i)=>`<div class="pl"><span class="dot ok"></span>${esc(p.name)}${p.id===me?' <span class="muted">(you)</span>':''}${i===0?' 👑':''}</div>`).join('');
+  $('bStart').style.display=isHost?'':'none';$('bStart').disabled=S.players.length<2;
+  $('lobWait').textContent=isHost?(S.players.length<2?'Need at least 2 players to start':''):'Waiting for the host to start…'}
+
+/* ---------- reactions ---------- */
+['😂','🔥','😱','👏','💀'].forEach(e=>{const b=document.createElement('button');b.textContent=e;b.onclick=()=>{ac();send({t:'react',e})};$('react').appendChild(b)});
+function floatEmoji(e,from){pop();const f=document.createElement('div');f.className='fl';f.style.left=(8+Math.random()*80)+'%';f.style.setProperty('--r',(Math.random()*60-30)+'deg');
+  const p=S&&getP(from);f.innerHTML=e+(p?`<small>${esc(p.name)}</small>`:'');$('floaters').appendChild(f);setTimeout(()=>f.remove(),3000)}
+
+/* ---------- wiring ---------- */
+$('bCreate').onclick=()=>boot(true);$('bJoin').onclick=()=>boot(false);
+$('bCopy').onclick=$('bCopy2').onclick=copyLink;
+$('bStart').onclick=()=>{ac();send({t:'start'})};
+$('bLeave').onclick=()=>{leaving=true;location.href=location.href.split('#')[0]};
+$('scoreBtn').onclick=()=>$('scoreMobile').classList.add('on');$('sbClose').onclick=()=>$('scoreMobile').classList.remove('on');
+const h=location.hash.replace('#','').trim().toUpperCase();if(h){$('codeIn').value=h.slice(0,6);$('homeErr').textContent='Invite detected — enter your name and tap Join Room.'}
+try{$('name').value=localStorage.getItem('tod-name')||''}catch(e){}
+$('name').addEventListener('input',()=>{try{localStorage.setItem('tod-name',$('name').value)}catch(e){}});
+addEventListener('pagehide',()=>{try{peer&&peer.destroy()}catch(e){}});
+</script>
+</body>
+</html>
