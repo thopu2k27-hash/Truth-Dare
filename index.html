@@ -95,6 +95,7 @@ button.good{background:linear-gradient(135deg,#19c37d,#7cff6b);color:#062}button
    <div class="muted" style="text-align:center">— or join a friend —</div>
    <input id="codeIn" maxlength="6" placeholder="ROOM CODE" style="text-transform:uppercase;letter-spacing:4px;text-align:center" autocapitalize="characters">
    <button id="bJoin" class="alt">🚪 Join Room</button>
+   <div id="homeStat" class="muted" style="text-align:center;min-height:20px" aria-live="polite"></div>
    <div id="homeErr" class="err"></div>
   </div></div></section>
 
@@ -147,10 +148,10 @@ const pop=()=>{tone(500,.08,'triangle',.2);tone(800,.1,'triangle',.15,.05)};
 /* ---------- helpers ---------- */
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;$('toasts').appendChild(t);setTimeout(()=>t.remove(),3000)}
 function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));placeChat()}
-function status(txt,ok){['lobStatus','gStatus'].forEach(i=>$(i).textContent=txt);['lobDot','gDot'].forEach(i=>$(i).classList.toggle('ok',!!ok))}
+function status(txt,ok){['lobStatus','gStatus','homeStat'].forEach(i=>$(i).textContent=txt);['lobDot','gDot'].forEach(i=>$(i).classList.toggle('ok',!!ok))}
 function homeErr(m){$('homeErr').textContent=m}
 function genCode(){const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<5;i++)s+=c[Math.random()*c.length|0];return s}
-const link=()=>location.href.split('#')[0].split('?')[0]+'#'+code;
+const link=()=>location.href.split('#')[0].split('?')[0]+'?room='+encodeURIComponent(code);
 async function copyLink(){try{await navigator.clipboard.writeText(link());toast('Invite link copied!')}catch(e){prompt('Copy this invite link:',link())}}
 const getP=id=>S&&S.players.find(p=>p.id===id);
 const colorOf=id=>COLORS[Math.max(0,S.players.findIndex(p=>p.id===id))%COLORS.length];
@@ -178,22 +179,28 @@ setInterval(()=>{const sp={};for(const id in an){const x=an[id];x.n.getByteTimeD
 $('micBtn').onclick=$('micBtn2').onclick=toggleMic;
 
 /* ---------- networking ---------- */
+const PREFIX='tod-game-';
+const ICE=[
+  {urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun2.l.google.com:19302']},
+  {urls:'stun:global.stun.twilio.com:3478'},{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:openrelay.metered.ca:80'},
+  {urls:'turn:openrelay.metered.ca:80',username:'openrelayproject',credential:'openrelayproject'},
+  {urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'},
+  {urls:'turn:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'},
+  {urls:'turns:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'}];
+let peerTO=null;
 async function boot(host){
   myName=$('name').value.trim().slice(0,14);if(!myName){homeErr('Please enter your name');return}
-  if(!host){code=$('codeIn').value.trim().toUpperCase();if(code.length<4){homeErr('Enter a room code');return}}
+  if(!host){code=$('codeIn').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length<4){homeErr('Enter a room code');return}$('codeIn').value=code}
   homeErr('');ac();$('bCreate').disabled=$('bJoin').disabled=true;
   if(!local)initLocal();
   if(host)code=genCode();isHost=host;startPeer()}
 function startPeer(){
-  status('Connecting…');
-  try{peer=new Peer(isHost?'tod-'+code:undefined,{debug:0})}catch(e){return fail('Could not start networking.')}
-  peer.on('open',id=>{me=id;
+  status('Connecting to Peer server...');me=null;clearTimeout(peerTO);
+  try{peer=new Peer(isHost?PREFIX+code:undefined,{debug:1,config:{iceServers:ICE,iceCandidatePoolSize:4}})}catch(e){return fail('Could not start networking.')}
+  peerTO=setTimeout(()=>{if(!me)fail('Could not reach the Peer server. Check your internet connection and try again.')},12000);
+  peer.on('open',id=>{clearTimeout(peerTO);me=id;
     if(isHost){S={phase:'lobby',players:[{id:me,name:myName,score:0}],turn:0,rot:0};enterRoom();status('Connected',true);applyState(S)}
-    else{status('Joining room…');hostConn=peer.connect('tod-'+code,{reliable:true});
-      const to=setTimeout(()=>{if(!S)fail('Room not found or host unreachable.')},10000);
-      hostConn.on('open',()=>{clearTimeout(to);hostConn.send({t:'hello',name:myName});status('Connected',true)});
-      hostConn.on('data',onHost);
-      hostConn.on('close',()=>{if(!leaving){toast('Host left the room');setTimeout(()=>location.reload(),1500)}})}});
+    else joinRoom(1)});
   peer.on('connection',c=>{if(!isHost)return;conns[c.peer]=c;c.on('data',m=>handle(c.peer,m));c.on('close',()=>drop(c.peer));c.on('error',()=>drop(c.peer))});
   peer.on('call',c=>{c.answer(local);hook(c)});
   peer.on('disconnected',()=>{status('Reconnecting…');try{peer.reconnect()}catch(e){}});
@@ -203,8 +210,17 @@ function startPeer(){
     if(e.type==='network'||e.type==='server-error'||e.type==='socket-error')return status('Network problem…');
     if(e.type==='browser-incompatible')return fail('This browser does not support WebRTC.');
     toast('Connection issue: '+e.type)})}
-function fail(m){homeErr(m);status('Disconnected');try{peer&&peer.destroy()}catch(e){}S=null;show('home');$('bCreate').disabled=$('bJoin').disabled=false}
-function enterRoom(){$('lobCode').textContent=$('gCode').textContent=$('gCode2').textContent=code;history.replaceState(null,'','#'+code);show('lobby')}
+function joinRoom(n){
+  status(n>1?`Joining room… (retry ${n-1}/2)`:'Joining room...');
+  const c=peer.connect(PREFIX+code,{reliable:true});hostConn=c;
+  const to=setTimeout(()=>{if(S)return;try{c.close()}catch(e){}
+    if(n<3)joinRoom(n+1);else fail('Room not found or host unreachable. Check the code, make sure the host is still online, and try again.')},12000);
+  c.on('open',()=>{clearTimeout(to);c.send({t:'hello',name:myName});status('Connected — loading room…',true)});
+  c.on('data',onHost);
+  c.on('close',()=>{clearTimeout(to);if(!leaving&&S){toast('Host left the room');setTimeout(()=>location.reload(),1500)}});
+  c.on('error',()=>{})}
+function fail(m){clearTimeout(peerTO);homeErr(m);status('Disconnected');$('homeStat').textContent='';try{peer&&peer.destroy()}catch(e){}S=null;me=null;show('home');$('bCreate').disabled=$('bJoin').disabled=false}
+function enterRoom(){$('lobCode').textContent=$('gCode').textContent=$('gCode2').textContent=code;history.replaceState(null,'','?room='+code);show('lobby')}
 function onHost(m){
   if(m.t==='state'){const first=!S;S=m.s;if(first)enterRoom();applyState(S)}
   else if(m.t==='spin'){if(!S)return;doSpin(m)}
@@ -352,9 +368,12 @@ updMic();
 $('bCreate').onclick=()=>boot(true);$('bJoin').onclick=()=>boot(false);
 $('bCopy').onclick=$('bCopy2').onclick=copyLink;
 $('bStart').onclick=()=>{ac();send({t:'start'})};
-$('bLeave').onclick=()=>{leaving=true;location.href=location.href.split('#')[0]};
+$('bLeave').onclick=()=>{leaving=true;location.href=location.href.split('#')[0].split('?')[0]};
 $('scoreBtn').onclick=()=>$('scoreMobile').classList.add('on');$('sbClose').onclick=()=>$('scoreMobile').classList.remove('on');
-const h=location.hash.replace('#','').trim().toUpperCase();if(h){$('codeIn').value=h.slice(0,6);$('homeErr').textContent='Invite detected — enter your name and tap Join Room.'}
+const h=(new URLSearchParams(location.search).get('room')||location.hash.replace('#','')).trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+if(h){$('codeIn').value=h.slice(0,6);$('homeStat').textContent='Invite detected — enter your name and press Join Room (or Enter).'}
+$('name').addEventListener('keydown',e=>{if(e.key==='Enter'&&$('codeIn').value.trim()&&!$('bJoin').disabled)boot(false)});
+$('codeIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&!$('bJoin').disabled)boot(false)});
 try{$('name').value=localStorage.getItem('tod-name')||''}catch(e){}
 $('name').addEventListener('input',()=>{try{localStorage.setItem('tod-name',$('name').value)}catch(e){}});
 addEventListener('pagehide',()=>{try{peer&&peer.destroy()}catch(e){}});
