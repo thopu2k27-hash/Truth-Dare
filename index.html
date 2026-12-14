@@ -75,7 +75,21 @@ audio.wait{opacity:.45}
 .recbar{display:none;flex:1;min-width:0;align-items:center;gap:8px;padding:0 6px 0 12px;background:rgba(255,61,77,.15);border:1px solid #ff3d4d;border-radius:14px;min-height:48px}
 .recbar .rdot{width:10px;height:10px;border-radius:50%;background:#ff3d4d;animation:pulse 1s infinite;flex:none}
 .recbar .sp{flex:1}.recbar button{min-height:34px;padding:0 12px}
-.cbar.recording .recbar{display:flex}.cbar.recording #chatIn{display:none}
+.cbar.recording .recbar{display:flex}.cbar.recording #chatIn,.cbar.recording #emojiBtn{display:none}
+.cwrap{position:relative}
+#emojiBtn{padding:0 12px;font-size:20px;flex:none}
+.emojipop{display:none;position:absolute;left:0;right:0;bottom:calc(100% + 6px);z-index:5;background:rgba(18,8,38,.98);border:1px solid var(--line);border-radius:16px;padding:8px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.emojipop.on{display:block}
+.eph{display:flex;justify-content:space-between;align-items:center;padding:0 4px 4px}.eph b{font-size:13px;opacity:.8}.eph button{min-height:30px;padding:0 10px}
+.egrid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.eb{background:none;box-shadow:none;min-height:40px;padding:0;font-size:22px;border-radius:10px}.eb:hover{background:rgba(255,255,255,.14)}
+#replyBar{display:none;align-items:center;gap:8px;padding:4px 4px 4px 10px;background:rgba(34,228,255,.1);border-left:3px solid var(--cyan);border-radius:10px;margin-bottom:6px;font-size:13px}
+#replyBar.on{display:flex}#rbText{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#rbX{min-height:32px;padding:0 10px;flex:none}
+.cmsg .chd{display:flex;align-items:center}
+.cmsg .rbtn{margin-left:auto;padding:0 2px 0 10px;min-height:24px;font-size:12px;background:none;box-shadow:none;color:var(--cyan);opacity:.85;font-weight:700}
+.quote{border-left:3px solid var(--cyan);background:rgba(0,0,0,.28);border-radius:8px;padding:4px 8px;margin:4px 0;font-size:12px}
+.quote b{display:block;color:var(--cyan);font-size:11px}
+.quote span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
 #chat.drawer{position:absolute;left:0;right:0;bottom:0;z-index:45;height:min(68%,460px);border-radius:20px 20px 0 0;padding-bottom:calc(12px + env(safe-area-inset-bottom));background:rgba(18,8,38,.97);transition:transform .25s,visibility .25s}
 #chat.drawer:not(.open){transform:translateY(105%);visibility:hidden}
 #chat.drawer .chead button{display:block}
@@ -157,9 +171,12 @@ audio.wait{opacity:.45}
  <div id="chat" class="card drawer" role="region" aria-label="Group chat">
   <div class="chead"><b>💬 Chat</b><button id="chatClose" class="ghost" aria-label="Close chat">✕</button></div>
   <div id="chatLog" aria-live="polite"></div>
-  <div class="cbar" id="cbar"><input id="chatIn" maxlength="200" placeholder="Message everyone…" enterkeyhint="send" autocomplete="off" aria-label="Chat message">
+  <div class="cwrap">
+   <div id="emojiPop" class="emojipop" role="dialog" aria-label="Emoji picker"><div class="eph"><b>Emoji</b><button id="emojiClose" class="ghost" aria-label="Close emoji picker">✕</button></div><div class="egrid" id="egrid"></div></div>
+   <div id="replyBar"><div id="rbText"></div><button id="rbX" class="ghost" aria-label="Cancel reply">✕</button></div>
+  <div class="cbar" id="cbar"><input id="chatIn" maxlength="200" placeholder="Message everyone…" enterkeyhint="send" autocomplete="off" aria-label="Chat message"><button id="emojiBtn" class="ghost" aria-label="Emoji picker" aria-haspopup="dialog" aria-expanded="false">😊</button>
    <div class="recbar" id="recBar"><span class="rdot"></span><b id="recT">0:00</b><span class="muted">/ 0:20</span><span class="sp"></span><button id="recCancel" class="ghost" aria-label="Cancel recording">✕</button></div>
-   <button id="chatMic" class="alt" aria-label="Hold or tap to record a voice note" title="Hold to record, release to send — or tap once to start, tap again to send">🎙️</button><button id="chatSend" aria-label="Send message">➤</button></div>
+   <button id="chatMic" class="alt" aria-label="Hold or tap to record a voice note" title="Hold to record, release to send — or tap once to start, tap again to send">🎙️</button><button id="chatSend" aria-label="Send message">➤</button></div></div>
  </div>
  <div id="music" class="card" role="region" aria-label="Music player" aria-hidden="true">
   <div class="mhead"><b>🎵 Music <span class="muted" style="font-weight:400">· synced for the room</span></b><button id="musicClose" class="ghost" aria-label="Close music player">✕</button></div>
@@ -279,7 +296,7 @@ function clientState(d){
   if(st.phase==='spinning'&&st.spinKey&&st.spinKey!==lastSpin){lastSpin=st.spinKey;doSpin({s:st,rot:st.rot,dur:st.spinDur||3500})}
   else{S=st;applyState(S)}}
 function send(m){
-  if(m.t==='chat'){const cid=Math.random().toString(36).slice(2),x={from:me,name:myName,text:String(m.text||'').slice(0,200),ts:Date.now(),cid};if(m.aid){x.aid=m.aid;x.dur=m.dur||0}mySent[cid]=1;addChat(x);fbw('POST','/chat',x).catch(()=>toast('Message failed to send'))}
+  if(m.t==='chat'){const cid=Math.random().toString(36).slice(2),x={from:me,name:myName,text:String(m.text||'').slice(0,200),ts:Date.now(),cid};if(m.aid){x.aid=m.aid;x.dur=m.dur||0}if(m.rs){x.replyToSender=String(m.rs).slice(0,20);x.replyToText=String(m.rt||'').slice(0,80)}mySent[cid]=1;addChat(x);fbw('POST','/chat',x).catch(()=>toast('Message failed to send'))}
   else if(m.t==='react'){const x={from:me,e:String(m.e).slice(0,4),ts:Date.now()};floatEmoji(x.e,me);fbw('POST','/react',x).catch(()=>{})}
   else if(isHost)handle(me,m);
   else fbw('POST','/inbox',{from:me,m}).catch(()=>toast('Action failed — check your connection'))}
@@ -349,7 +366,7 @@ async function chatMicStart(){
   const bar=$('cbar');
   const ok=await recStart('chat',20000,el=>{$('recT').textContent=mmss(el)},async(blob,dur)=>{
     bar.classList.remove('recording');$('chatMic').classList.remove('on');if(!blob)return;
-    try{const aid=await uploadAudio(blob);send({t:'chat',aid,dur:Math.round(dur/1000)})}catch(e){toast('Voice note failed to send')}});
+    const rp=takeReply();try{const aid=await uploadAudio(blob);send(Object.assign({t:'chat',aid,dur:Math.round(dur/1000)},rp))}catch(e){toast('Voice note failed to send')}});
   if(ok){bar.classList.add('recording');$('chatMic').classList.add('on');$('recT').textContent='0:00'}}
 let hold=false;
 const cm=$('chatMic');
@@ -484,7 +501,9 @@ function addChat(m,silent){
   const l=$('chatLog'),d=document.createElement('div');d.className='cmsg'+(m.from===me?' own':'');
   const isV=m.aid&&AID.test(m.aid);if(isV)knownAud.add(m.aid);
   const body=isV?`<audio controls preload="metadata" data-aid="${esc(m.aid)}"></audio>`:`<div>${esc(m.text||'')}</div>`;
-  d.innerHTML=`<span class="cn">${esc(m.from===me?'You':m.name)}</span><span class="ct">${fmt(m.ts)}</span>${body}`;
+  d.dataset.n=m.name||'';d.dataset.s=isV?'🎤 Voice note':snip(m.text,60);
+  const quote=m.replyToSender?`<div class="quote"><b>↩ ${esc(m.replyToSender)}</b><span>${esc(m.replyToText||'')}</span></div>`:'';
+  d.innerHTML=`<div class="chd"><span class="cn">${esc(m.from===me?'You':m.name)}</span><span class="ct">${fmt(m.ts)}</span><button class="rbtn" type="button" aria-label="Reply to ${esc(m.name||'message')}">↩ Reply</button></div>${quote}${body}`;
   const atBottom=l.scrollHeight-l.scrollTop-l.clientHeight<80;l.appendChild(d);hydrate(d);
   while(l.children.length>100)l.firstChild.remove();
   if(atBottom||m.from===me)l.scrollTop=l.scrollHeight;
@@ -499,8 +518,8 @@ function placeChat(){
   else if(mode==='side')$('sideChatSlot').appendChild(c);
   else{$('app').appendChild(c);c.classList.add('drawer');chatOpen=false}
   unread=0;badge();const l=$('chatLog');l.scrollTop=l.scrollHeight}
-function setChat(o){chatOpen=o;$('chat').classList.toggle('open',o);if(o){setMusic(false);unread=0;badge();const l=$('chatLog');l.scrollTop=l.scrollHeight}}
-function sendChat(){if(rec&&rec.kind==='chat'){recStop(false);return}const i=$('chatIn'),t=i.value.trim();if(!t)return;ac();send({t:'chat',text:t});i.value='';i.focus()}
+function setChat(o){closeEmoji();chatOpen=o;$('chat').classList.toggle('open',o);if(o){setMusic(false);unread=0;badge();const l=$('chatLog');l.scrollTop=l.scrollHeight}}
+function sendChat(){if(rec&&rec.kind==='chat'){recStop(false);return}const i=$('chatIn'),t=i.value.trim();if(!t)return;ac();send(Object.assign({t:'chat',text:t},takeReply()));i.value='';closeEmoji();i.focus()}
 $('chatBtn').onclick=()=>setChat(!chatOpen);$('chatClose').onclick=()=>setChat(false);
 $('chatSend').onclick=sendChat;
 $('chatIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();sendChat()}});
@@ -606,6 +625,32 @@ $('mTap').onclick=()=>{ac();showTap(false);try{if(mus&&mus.playing){yt.seekTo(tg
 $('mVol').oninput=setVol;
 try{const v=localStorage.getItem('tod-vol');if(v!==null){$('mVol').value=v;$('mVolN').textContent=v}}catch(e){}
 $('musicBtn').onclick=()=>setMusic(!musOpen);$('bMusicL').onclick=()=>setMusic(!musOpen);$('musicClose').onclick=()=>setMusic(false);
+
+/* ---------- chat: reply-to + emoji picker ---------- */
+let replyTo=null;
+const snip=(t,n)=>{t=String(t||'').replace(/\s+/g,' ').trim();return t.length>n?t.slice(0,n)+'…':t};
+function setReply(r){replyTo=r;const b=$('replyBar');
+  if(!r){b.classList.remove('on');return}
+  $('rbText').innerHTML=`Replying to <b>${esc(r.name)}</b>: ${esc(r.text)}`;b.classList.add('on');closeEmoji();$('chatIn').focus()}
+function takeReply(){const r=replyTo;setReply(null);return r?{rs:r.name,rt:r.text}:{}}
+$('rbX').onclick=()=>setReply(null);
+$('chatLog').addEventListener('click',e=>{const b=e.target.closest('.rbtn');if(!b)return;const m=b.closest('.cmsg');if(m)setReply({name:m.dataset.n||'Someone',text:m.dataset.s||''})});
+const EMOJIS='😂 🤣 😭 😍 🥰 😘 🔥 💀 😱 😳 🙈 👏 🙌 ❤️ 💔 💯 🎉 🍾 🎤 🎵 👀 🤔 🙄 😤 🥺 😎 🤝 👌'.split(' ');
+$('egrid').innerHTML=EMOJIS.map(e=>`<button class="eb" type="button" aria-label="Insert ${e}">${e}</button>`).join('');
+function closeEmoji(){$('emojiPop').classList.remove('on');$('emojiBtn').setAttribute('aria-expanded','false')}
+$('emojiBtn').addEventListener('pointerdown',e=>e.preventDefault());
+$('emojiBtn').onclick=()=>{const o=!$('emojiPop').classList.contains('on');$('emojiPop').classList.toggle('on',o);$('emojiBtn').setAttribute('aria-expanded',String(o))};
+$('emojiClose').onclick=closeEmoji;
+$('egrid').addEventListener('pointerdown',e=>e.preventDefault());
+$('egrid').addEventListener('click',e=>{const b=e.target.closest('.eb');if(!b)return;
+  const i=$('chatIn'),em=b.textContent,had=document.activeElement===i;
+  const s=i.selectionStart==null?i.value.length:i.selectionStart,en=i.selectionEnd==null?s:i.selectionEnd;
+  if(i.value.length-(en-s)+em.length>i.maxLength){toast('Message is full');return}
+  i.value=i.value.slice(0,s)+em+i.value.slice(en);const p=s+em.length;
+  if(had||matchMedia('(hover:hover)').matches)i.focus();
+  try{i.setSelectionRange(p,p)}catch(x){}});
+document.addEventListener('pointerdown',e=>{if($('emojiPop').classList.contains('on')&&!e.target.closest('#emojiPop,#emojiBtn'))closeEmoji()});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('emojiPop').classList.contains('on'))closeEmoji();else if(replyTo&&document.activeElement===$('chatIn'))setReply(null)});
 
 /* ---------- wiring ---------- */
 $('bCreate').onclick=()=>boot(true);$('bJoin').onclick=()=>boot(false);
