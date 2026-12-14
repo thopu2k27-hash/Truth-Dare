@@ -369,13 +369,29 @@ function onRoom(d){
   if(d.music)onMusic(d.music);
   if(isHost)hostTick(d);else clientState(d)}
 function prune(path,o,keep){const k=Object.keys(o||{}).sort();if(k.length>keep+10){const del={};k.slice(0,k.length-keep).forEach(x=>del[x]=null);fbw('PATCH',path,del).catch(()=>{})}}
+/* keep only the newest 15 chat messages; delete the voice audio of everything older */
+let lastSweep=0;
+function pruneChat(o){
+  const k=Object.keys(o||{}).sort();if(k.length<=15)return;
+  const del={},ad={};
+  k.slice(0,k.length-15).forEach(x=>{del[x]=null;const m=o[x];if(m&&m.aid&&AID.test(m.aid)){ad[m.aid]=null;knownAud.delete(m.aid)}});
+  fbw('PATCH','/chat',del).catch(()=>{});
+  if(Object.keys(ad).length)fbAw('PATCH','',ad).catch(()=>{})}
+/* every 30s: remove any stored audio that no live message or reply points to (ignores uploads younger than 60s) */
+async function sweepAud(d){
+  try{const r=await fetch(DB+'/rooms/'+code+'_aud.json?shallow=true',{cache:'no-store'});if(!r.ok)return;
+    const all=await r.json();if(!all)return;
+    const keep=new Set(Object.values(d.chat||{}).map(m=>m&&m.aid));if(d.state&&d.state.raid)keep.add(d.state.raid);
+    const del={};let n=0;
+    for(const id in all){if(keep.has(id))continue;const t=parseInt(id.slice(1,9),36);if(t&&Date.now()-t<60000)continue;del[id]=null;n++}
+    if(n)await fbAw('PATCH','',del)}catch(e){}}
 function hostTick(d){
   status('Connected',true);
   const inb=d.inbox||{},keys=Object.keys(inb).sort();
   if(keys.length){const del={};keys.forEach(k=>{del[k]=null;const x=inb[k];if(x&&x.m&&!doneIn[k]){doneIn[k]=1;try{handle(x.from,x.m)}catch(e){}}});fbw('PATCH','/inbox',del).catch(()=>{})}
   const now=Date.now(),seen=d.seen||{};
   S.players.slice().forEach(p=>{if(p.id===me)return;const v=seen[p.id],h=hostSeen[p.id]||(hostSeen[p.id]={v:null,at:now});if(v!==h.v){h.v=v;h.at=now}if(now-h.at>60000)drop(p.id)});
-  prune('/chat',d.chat,50);prune('/react',d.react,20)}
+  pruneChat(d.chat);prune('/react',d.react,10);if(Date.now()-lastSweep>30000){lastSweep=Date.now();sweepAud(d)}}
 function clientState(d){
   const st=d.state;if(!st)return;
   const js=JSON.stringify(st),hv=(d.seen||{})[st.host];if(hv!==hostHb.v)hostHb={v:hv,at:Date.now()};
