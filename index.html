@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0b0618">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Outfit:wght@400;600;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Outfit:wght@400;600;800&display=swap"></noscript>
 <title>Truth or Dare Online</title>
 <style>
 :root{--bg:#0b0618;--glass:rgba(255,255,255,.07);--line:rgba(255,255,255,.16);--pink:#ff2d95;--cyan:#22e4ff;--lime:#7cff6b;--yel:#ffd23f;--txt:#f4f0ff;--vh:100dvh}
@@ -207,6 +207,21 @@ input::placeholder,textarea::placeholder{color:rgba(255,255,255,.4)}
 #ytWrap{box-shadow:0 0 18px rgba(255,45,149,.4)}
 .mrow{border:1px solid rgba(255,255,255,.07)}
 @media(prefers-reduced-motion:reduce){body::before,body::after,h1,.table::before{animation:none!important}}
+
+/* ===== Performance pass: same neon look, cheaper effects ===== */
+*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+body::before{inset:0;animation:none}
+body::after{animation:none;opacity:.35;-webkit-mask-image:none;mask-image:none}
+h1{animation:none;filter:none}
+#banner,.pr,.fl,#bottle{filter:none}
+.card{background:linear-gradient(160deg,rgba(36,20,68,.9),rgba(20,10,42,.92));border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 22px rgba(0,0,0,.4)}
+.card::before{display:none}
+.top .chip{background:rgba(34,18,64,.85)}
+.table{box-shadow:0 0 28px rgba(155,45,255,.32)}
+.table::before{animation:none}
+button::after{display:none}
+.cmsg{animation:none;box-shadow:none}
+#home .box,#lobby .box{animation:none}
 </style>
 </head>
 <body>
@@ -341,7 +356,7 @@ async function joinRoom(){
     if(el>12000)fail('Connected to the server, but the host did not respond. Make sure the host still has the game open, then try again.');
     else if(el>5000)status('Joining room… waiting for host')},500)}
 function fail(m){netOn=false;clearTimeout(pollT);clearInterval(hbT);clearInterval(joinT);try{yt&&yt.stopVideo&&yt.stopVideo()}catch(e){}curVid='';mus=null;musKey=null;musSeen=false;homeErr(m);status('Disconnected');$('homeStat').textContent='';S=null;joined=false;show('home');$('bCreate').disabled=$('bJoin').disabled=false}
-function enterRoom(){$('lobCode').textContent=$('gCode').textContent=$('gCode2').textContent=code;history.replaceState(null,'','?room='+code);show('lobby');loadYT()}
+function enterRoom(){$('lobCode').textContent=$('gCode').textContent=$('gCode2').textContent=code;history.replaceState(null,'','?room='+code);show('lobby')}
 function startNet(){netOn=true;syncClock();const beat=()=>fb('PATCH','/seen',{[me]:Date.now()}).catch(()=>{});beat();clearInterval(hbT);hbT=setInterval(beat,4000);
   clearTimeout(pollT);(async function loop(){if(!netOn)return;await poll();pollT=setTimeout(loop,800)})()}
 async function poll(){try{const d=await fb('GET','');if(failN>=3)status('Connected',true);failN=0;onRoom(d)}catch(e){if(e.status===401||e.status===403)return fail(netMsg(e));if(++failN>=3)status('Reconnecting…')}}
@@ -647,7 +662,7 @@ function onMusic(m){
   const k=m.ts+'|'+m.vid+'|'+!!m.playing;if(k===musKey)return;musKey=k;
   const nv=!mus||mus.vid!==m.vid;mus=m;
   if(nv&&musSeen&&m.from!==me){const p=getP(m.from);toast('🎵 '+(p?p.name:'Someone')+' is playing: '+(m.title||'a song'))}
-  musSeen=true;applyMusic()}
+  musSeen=true;loadYT();applyMusic()}
 function musicSet(o){
   let pos=0;if(ytReady&&curVid)try{pos=yt.getCurrentTime()||0}catch(e){}
   const c=mus||{};
@@ -661,7 +676,7 @@ function updMusicUI(){
   const p=m.from&&getP(m.from);$('npBy').textContent=[m.by,p?'queued by '+p.name:''].filter(Boolean).join(' · ');
   $('mPlay').textContent=on?'⏸':'▶';$('mPlay').disabled=!m.vid;
   $('mDot').classList.toggle('on',on);$('mDotL').classList.toggle('on',on)}
-function setMusic(o){musOpen=o;$('music').classList.toggle('open',o);$('music').setAttribute('aria-hidden',!o);if(o&&chatOpen&&chatMode==='drawer')setChat(false)}
+function setMusic(o){if(o)loadYT();musOpen=o;$('music').classList.toggle('open',o);$('music').setAttribute('aria-hidden',!o);if(o&&chatOpen&&chatMode==='drawer')setChat(false)}
 setInterval(()=>{if(!musOpen||!ytReady||!mus||!mus.vid)return;try{const c=yt.getCurrentTime()||0,d=yt.getDuration()||0;$('npTime').textContent=d?mmss(c*1000)+' / '+mmss(d*1000):''}catch(e){}},1000);
 /* search: Piped + Invidious public APIs (raced in parallel), or paste a YouTube link */
 const PIPED=['https://pipedapi.kavin.rocks','https://pipedapi.adminforge.de','https://api.piped.private.coffee','https://pipedapi.leptons.xyz','https://pipedapi.nosebs.ru','https://piped-api.privacy.com.de'];
